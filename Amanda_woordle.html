@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Amanda’s 30th</title>
+    <!-- Tailwind CSS CDN for responsive styling and dark mode -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        /* Prevent unwanted double-tap zoom and text selection on interactive controls */
+        button, .tile {
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Pop animation when typing a letter */
+        @keyframes tile-pop {
+            0% { transform: scale(0.85); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        .animate-pop {
+            animation: tile-pop 0.12s ease-out forwards;
+        }
+
+        /* 3D flip animation for revealing tile evaluations */
+        @keyframes tile-flip {
+            0% { transform: rotateX(0deg); }
+            49% { transform: rotateX(90deg); }
+            50% { transform: rotateX(90deg); }
+            100% { transform: rotateX(0deg); }
+        }
+        .animate-flip {
+            animation: tile-flip 0.55s ease-in-out forwards;
+            transform-style: preserve-3d;
+        }
+
+        /* Horizontal shake animation for invalid or incomplete guesses */
+        @keyframes row-shake {
+            0%, 100% { transform: translateX(0); }
+            15% { transform: translateX(-6px); }
+            30% { transform: translateX(6px); }
+            45% { transform: translateX(-5px); }
+            60% { transform: translateX(5px); }
+            75% { transform: translateX(-3px); }
+            90% { transform: translateX(3px); }
+        }
+        .animate-shake {
+            animation: row-shake 0.45s ease-in-out;
+        }
+
+        /* Bounce animation for winning rows */
+        @keyframes tile-bounce {
+            0%, 100% { transform: translateY(0); }
+            40% { transform: translateY(-20px); }
+            60% { transform: translateY(-8px); }
+        }
+        .animate-bounce-tile {
+            animation: tile-bounce 0.6s ease-in-out;
+        }
+
+        /* Smooth modal entrance */
+        @keyframes modal-in {
+            0% { opacity: 0; transform: scale(0.94) translateY(8px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-modal-in {
+            animation: modal-in 0.22s ease-out forwards;
+        }
+
+        /* Safe-area padding for mobile devices with home indicators */
+        .safe-bottom {
+            padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+        }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-[#121213] text-gray-900 dark:text-white transition-colors duration-200 min-h-[100dvh] flex flex-col justify-between overflow-x-hidden">
+
+    <!-- Top Header Bar -->
+    <header class="w-full border-b border-gray-200 dark:border-[#3a3a3c] bg-white/95 dark:bg-[#121213]/95 backdrop-blur-sm sticky top-0 z-30">
+        <div class="max-w-2xl mx-auto px-3 py-2.5 flex items-center justify-between gap-2">
+            <!-- Reset All Control -->
+            <button id="reset-all-btn" type="button" class="text-xs font-semibold px-3 py-2 rounded-lg border border-gray-300 dark:border-[#565758] hover:bg-gray-100 dark:hover:bg-[#2a2a2c] active:scale-95 transition-all text-gray-700 dark:text-gray-200 min-h-[38px]">
+                Reset All
+            </button>
+
+            <!-- Title & Progress -->
+            <div class="flex flex-col items-center leading-tight">
+                <h1 class="text-lg sm:text-xl font-extrabold tracking-widest uppercase select-none">
+                    Amanda’s 30th
+                </h1>
+                <span id="progress-label" class="text-[11px] font-semibold text-gray-500 dark:text-gray-400">
+                    0 / 5 Solved
+                </span>
+            </div>
+
+            <!-- Summary (when complete) & Dark Mode Toggle -->
+            <div class="flex items-center gap-1.5">
+                <button id="open-modal-btn" type="button" class="hidden text-xs font-bold px-3 py-2 rounded-lg bg-[#538d4e] text-white hover:bg-[#467942] active:scale-95 transition-all min-h-[38px]">
+                    Summary
+                </button>
+                <button id="theme-toggle" type="button" aria-label="Toggle Dark Mode" class="p-2 rounded-lg border border-gray-300 dark:border-[#565758] hover:bg-gray-100 dark:hover:bg-[#2a2a2c] active:scale-95 transition-all min-h-[38px] min-w-[38px] flex items-center justify-center">
+                    <!-- Sun icon (visible in dark mode) -->
+                    <svg class="w-4 h-4 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path>
+                    </svg>
+                    <!-- Moon icon (visible in light mode) -->
+                    <svg class="w-4 h-4 block dark:hidden text-gray-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Puzzle Navigation Tabs (#1 to #5) -->
+        <nav id="puzzle-tabs" aria-label="Puzzle tabs" class="max-w-xl mx-auto px-3 pb-2.5 grid grid-cols-5 gap-1.5">
+            <!-- Populated by JavaScript -->
+        </nav>
+    </header>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-28 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none px-4"></div>
+
+    <!-- Centered Main Game Stage -->
+    <main class="flex-1 w-full max-w-xl mx-auto px-3 py-3 flex flex-col items-center justify-center gap-2.5">
+        <!-- Puzzle Status & Retry Row -->
+        <div class="w-full max-w-[360px] flex items-center justify-between px-1">
+            <div class="flex items-center gap-2">
+                <span id="active-puzzle-title" class="text-sm font-extrabold uppercase tracking-wider">Puzzle #1</span>
+                <span id="active-puzzle-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-gray-200 dark:bg-[#2a2a2c] text-gray-700 dark:text-gray-300">
+                    Playing
+                </span>
+            </div>
+            <button id="retry-puzzle-btn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-gray-300 dark:border-[#565758] hover:bg-gray-100 dark:hover:bg-[#2a2a2c] active:scale-95 transition-all min-h-[34px]">
+                Retry Puzzle
+            </button>
+        </div>
+
+        <!-- Centered 6x5 Wordle Board -->
+        <div id="board" role="grid" aria-label="Wordle board" class="grid grid-rows-6 gap-1.5 w-full max-w-[360px] aspect-[5/6] max-h-[410px]">
+            <!-- Populated by JavaScript -->
+        </div>
+    </main>
+
+    <!-- On-Screen QWERTY Keyboard -->
+    <footer class="w-full sticky bottom-0 z-20 bg-gray-50/95 dark:bg-[#121213]/95 backdrop-blur-sm border-t border-gray-200 dark:border-[#3a3a3c] pt-2 safe-bottom px-1.5 sm:px-3">
+        <div id="keyboard" class="w-full max-w-[520px] mx-auto flex flex-col gap-1.5">
+            <!-- Populated by JavaScript -->
+        </div>
+    </footer>
+
+    <!-- Completion Modal -->
+    <div id="completion-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="animate-modal-in w-full max-w-md rounded-2xl bg-white dark:bg-[#1a1a1c] border border-gray-200 dark:border-[#3a3a3c] shadow-2xl p-6 text-center">
+            <div class="w-12 h-12 rounded-full bg-[#538d4e]/15 text-[#538d4e] flex items-center justify-center mx-auto mb-3">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path>
+                </svg>
+            </div>
+            <h2 class="text-xl font-extrabold tracking-tight mb-1">All 5 Puzzles Complete!</h2>
+            <p class="text-sm text-gray-600 dark:text-gray-300 mb-4">
+                Happy 30th, Amanda! You solved every board.
+            </p>
+
+            <!-- Solved Words Grid (uniform styling, no first-letter highlight, no final reveal) -->
+            <div id="modal-words-list" class="flex flex-col gap-2 mb-4">
+                <!-- Populated by JavaScript -->
+            </div>
+
+            <p class="text-xs text-gray-500 dark:text-gray-400 italic mb-5">
+                Tip: Try rearranging the solved words to decode the hidden message.
+            </p>
+
+            <div class="flex items-center justify-center gap-2.5">
+                <button id="modal-reset-btn" type="button" class="flex-1 py-2.5 px-4 rounded-xl border border-gray-300 dark:border-[#565758] font-semibold text-sm hover:bg-gray-100 dark:hover:bg-[#2a2a2c] active:scale-95 transition-all">
+                    Reset All
+                </button>
+                <button id="close-modal-btn" type="button" class="flex-1 py-2.5 px-4 rounded-xl bg-[#538d4e] text-white font-bold text-sm hover:bg-[#467942] active:scale-95 transition-all">
+                    Close
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Target words for the 5 independent puzzles (no final answer displayed)
+        const TARGET_WORDS = ['VIDEO', 'IGLOO', 'SOUTH', 'INTRO', 'TRACK'];
+        const MAX_GUESSES = 6;
+        const WORD_LENGTH = 5;
+        const THEME_STORAGE_KEY = 'amandas_30th_wordle_theme';
+
+        const KEYBOARD_ROWS = [
+            ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+            ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
+            ['ENTER', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', 'BACKSPACE']
+        ];
+
+        // Application state
+        let activeIndex = 0;
+        let isAnimating = false;
+        let puzzles = [];
+
+        // DOM references
+        const puzzleTabsEl = document.getElementById('puzzle-tabs');
+        const progressLabelEl = document.getElementById('progress-label');
+        const activePuzzleTitleEl = document.getElementById('active-puzzle-title');
+        const activePuzzleBadgeEl = document.getElementById('active-puzzle-badge');
+        const retryPuzzleBtn = document.getElementById('retry-puzzle-btn');
+        const resetAllBtn = document.getElementById('reset-all-btn');
+        const openModalBtn = document.getElementById('open-modal-btn');
+        const themeToggleBtn = document.getElementById('theme-toggle');
+        const boardEl = document.getElementById('board');
+        const keyboardEl = document.getElementById('keyboard');
+        const toastContainerEl = document.getElementById('toast-container');
+        const completionModalEl = document.getElementById('completion-modal');
+        const modalWordsListEl = document.getElementById('modal-words-list');
+        const closeModalBtn = document.getElementById('close-modal-btn');
+        const modalResetBtn = document.getElementById('modal-reset-btn');
+
+        /**
+         * Creates a fresh puzzle state object for a target word.
+         */
+        function createPuzzle(target) {
+            return {
+                target,
+                guesses: Array(MAX_GUESSES).fill(''),
+                evaluations: Array(MAX_GUESSES).fill(null),
+                currentRow: 0,
+                currentCol: 0,
+                status: 'playing', // 'playing' | 'won' | 'lost'
+                keyStates: {}    // letter -> 'correct' | 'present' | 'absent'
+            };
+        }
+
+        /**
+         * Initializes or resets all 5 puzzles.
+         */
+        function resetAll() {
+            if (isAnimating) return;
+            puzzles = TARGET_WORDS.map(createPuzzle);
+            activeIndex = 0;
+            hideModal();
+            renderAll();
+            showToast('All 5 puzzles reset', 1300);
+        }
+
+        /**
+         * Resets only the currently active puzzle.
+         */
+        function retryActivePuzzle() {
+            if (isAnimating) return;
+            puzzles[activeIndex] = createPuzzle(TARGET_WORDS[activeIndex]);
+            renderAll();
+            showToast(`Puzzle #${activeIndex + 1} reset`, 1200);
+        }
+
+        /**
+         * Renders header progress, tabs, active board, and keyboard.
+         */
+        function renderAll() {
+            updateHeader();
+            renderTabs();
+            renderBoard();
+            renderKeyboard();
+        }
+
+        /**
+         * Updates solved count, active puzzle title/badge, and summary button visibility.
+         */
+        function updateHeader() {
+            const p = puzzles[activeIndex];
+            const solvedCount = puzzles.filter(item => item.status === 'won').length;
+
+            progressLabelEl.textContent = `${solvedCount} / 5 Solved`;
+            activePuzzleTitleEl.textContent = `Puzzle #${activeIndex + 1}`;
+
+            if (p.status === 'won') {
+                activePuzzleBadgeEl.textContent = 'Solved';
+                activePuzzleBadgeEl.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#538d4e]/15 text-[#538d4e]';
+            } else if (p.status === 'lost') {
+                activePuzzleBadgeEl.textContent = 'Out of tries';
+                activePuzzleBadgeEl.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400';
+            } else {
+                activePuzzleBadgeEl.textContent = 'Playing';
+                activePuzzleBadgeEl.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-gray-200 dark:bg-[#2a2a2c] text-gray-700 dark:text-gray-300';
+            }
+
+            if (solvedCount === TARGET_WORDS.length) {
+                openModalBtn.classList.remove('hidden');
+            } else {
+                openModalBtn.classList.add('hidden');
+            }
+        }
+
+        /**
+         * Renders puzzle navigation tabs (#1 to #5) with solved checkmarks.
+         */
+        function renderTabs() {
+            puzzleTabsEl.innerHTML = '';
+
+            puzzles.forEach((p, idx) => {
+                const isActive = idx === activeIndex;
+                const isSolved = p.status === 'won';
+
+                const tab = document.createElement('button');
+                tab.type = 'button';
+                tab.setAttribute('aria-pressed', String(isActive));
+                tab.setAttribute('aria-label', `Puzzle ${idx + 1}${isSolved ? ', solved' : ''}`);
+                tab.className = `flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-extrabold border transition-all active:scale-95 min-h-[36px] ${
+                    isActive
+                        ? 'bg-gray-900 dark:bg-white text-white dark:text-gray-900 border-gray-900 dark:border-white shadow-xs'
+                        : isSolved
+                            ? 'bg-[#538d4e]/15 text-[#538d4e] border-[#538d4e]/40'
+                            : 'bg-white dark:bg-[#1a1a1c] text-gray-700 dark:text-gray-200 border-gray-200 dark:border-[#3a3a3c]'
+                }`;
+
+                if (isSolved) {
+                    tab.innerHTML = `<span>#${idx + 1}</span><svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path></svg>`;
+                } else {
+                    tab.textContent = `#${idx + 1}`;
+                }
+
+                tab.addEventListener('click', () => {
+                    if (isAnimating || idx === activeIndex) return;
+                    activeIndex = idx;
+                    renderAll();
+                });
+
+                puzzleTabsEl.appendChild(tab);
+            });
+        }
+
+        /**
+         * Renders the centered 6x5 Wordle board for the active puzzle.
+         */
+        function renderBoard() {
+            const p = puzzles[activeIndex];
+            boardEl.innerHTML = '';
+
+            for (let r = 0; r < MAX_GUESSES; r++) {
+                const rowEl = document.createElement('div');
+                rowEl.id = `row-${r}`;
+                rowEl.setAttribute('role', 'row');
+                rowEl.className = 'grid grid-cols-5 gap-1.5 w-full h-full';
+
+                const guess = p.guesses[r];
+                const evaluation = p.evaluations[r];
+
+                for (let c = 0; c < WORD_LENGTH; c++) {
+                    const tileEl = document.createElement('div');
+                    tileEl.id = `tile-${r}-${c}`;
+                    tileEl.setAttribute('role', 'gridcell');
+                    const letter = guess[c] || '';
+
+                    let stateClasses = 'border-gray-300 dark:border-[#3a3a3c] bg-white dark:bg-[#121213] text-gray-900 dark:text-white';
+                    if (evaluation) {
+                        const status = evaluation[c];
+                        if (status === 'correct') {
+                            stateClasses = 'border-transparent bg-[#538d4e] text-white';
+                        } else if (status === 'present') {
+                            stateClasses = 'border-transparent bg-[#b59f3b] text-white';
+                        } else {
+                            stateClasses = 'border-transparent bg-[#787c7e] dark:bg-[#3a3a3c] text-white';
+                        }
+                    } else if (letter) {
+                        stateClasses = 'border-gray-500 dark:border-[#565758] bg-white dark:bg-[#121213] text-gray-900 dark:text-white';
+                    }
+
+                    tileEl.className = `tile flex items-center justify-center w-full h-full border-2 rounded-md text-2xl sm:text-3xl font-bold uppercase select-none ${stateClasses}`;
+                    tileEl.textContent = letter;
+                    rowEl.appendChild(tileEl);
+                }
+
+                boardEl.appendChild(rowEl);
+            }
+        }
+
+        /**
+         * Renders the on-screen QWERTY keyboard colored by the active puzzle's key states.
+         */
+        function renderKeyboard() {
+            const p = puzzles[activeIndex];
+            keyboardEl.innerHTML = '';
+
+            KEYBOARD_ROWS.forEach(row => {
+                const rowEl = document.createElement('div');
+                rowEl.className = 'flex justify-center gap-1 sm:gap-1.5 w-full';
+
+                row.forEach(key => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.dataset.key = key;
+
+                    const isSpecial = key === 'ENTER' || key === 'BACKSPACE';
+                    const state = p.keyStates[key];
+
+                    let colorClasses = 'bg-gray-200 dark:bg-[#818384] text-gray-900 dark:text-white active:bg-gray-300 dark:active:bg-[#6a6c6e]';
+                    if (state === 'correct') {
+                        colorClasses = 'bg-[#538d4e] text-white';
+                    } else if (state === 'present') {
+                        colorClasses = 'bg-[#b59f3b] text-white';
+                    } else if (state === 'absent') {
+                        colorClasses = 'bg-[#787c7e] dark:bg-[#3a3a3c] text-white';
+                    }
+
+                    btn.className = `flex items-center justify-center h-[48px] sm:h-[54px] rounded-lg font-bold uppercase text-xs sm:text-sm transition-colors duration-150 active:scale-95 ${
+                        isSpecial ? 'flex-[1.5] px-1.5 sm:px-2' : 'flex-1'
+                    } ${colorClasses}`;
+
+                    if (key === 'BACKSPACE') {
+                        btn.innerHTML = `
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 12l6.414 6.414a2 2 0 001.414.586H19a2 2 0 002-2V7a2 2 0 00-2-2h-8.172a2 2 0 00-1.414.586L3 12z"></path>
+                            </svg>
+                        `;
+                        btn.setAttribute('aria-label', 'Backspace');
+                    } else {
+                        btn.textContent = key;
+                    }
+
+                    btn.addEventListener('click', () => {
+                        btn.blur();
+                        handleInput(key);
+                    });
+
+                    rowEl.appendChild(btn);
+                });
+
+                keyboardEl.appendChild(rowEl);
+            });
+        }
+
+        /**
+         * Handles input from either the on-screen or physical keyboard.
+         */
+        function handleInput(key) {
+            if (isAnimating) return;
+            const p = puzzles[activeIndex];
+            if (p.status !== 'playing') return;
+
+            if (key === 'BACKSPACE') {
+                deleteLetter(p);
+            } else if (key === 'ENTER') {
+                submitGuess(p);
+            } else if (/^[A-Z]$/.test(key)) {
+                addLetter(p, key);
+            }
+        }
+
+        function addLetter(p, letter) {
+            if (p.currentCol >= WORD_LENGTH) return;
+
+            p.guesses[p.currentRow] += letter;
+            const tile = document.getElementById(`tile-${p.currentRow}-${p.currentCol}`);
+            if (tile) {
+                tile.textContent = letter;
+                tile.classList.remove('border-gray-300', 'dark:border-[#3a3a3c]');
+                tile.classList.add('border-gray-500', 'dark:border-[#565758]', 'animate-pop');
+                tile.addEventListener('animationend', () => tile.classList.remove('animate-pop'), { once: true });
+            }
+            p.currentCol++;
+        }
+
+        function deleteLetter(p) {
+            if (p.currentCol <= 0) return;
+
+            p.currentCol--;
+            p.guesses[p.currentRow] = p.guesses[p.currentRow].slice(0, -1);
+            const tile = document.getElementById(`tile-${p.currentRow}-${p.currentCol}`);
+            if (tile) {
+                tile.textContent = '';
+                tile.classList.remove('border-gray-500', 'dark:border-[#565758]');
+                tile.classList.add('border-gray-300', 'dark:border-[#3a3a3c]');
+            }
+        }
+
+        function submitGuess(p) {
+            const guess = p.guesses[p.currentRow];
+
+            if (guess.length < WORD_LENGTH) {
+                shakeRow(p.currentRow);
+                showToast('Not enough letters');
+                return;
+            }
+
+            if (!/^[A-Z]{5}$/.test(guess)) {
+                shakeRow(p.currentRow);
+                showToast('Letters only');
+                return;
+            }
+
+            isAnimating = true;
+            const evaluation = evaluateGuess(guess, p.target);
+            p.evaluations[p.currentRow] = evaluation;
+            revealRow(p, p.currentRow, guess, evaluation);
+        }
+
+        /**
+         * Wordle evaluation with accurate duplicate-letter handling.
+         */
+        function evaluateGuess(guess, target) {
+            const result = Array(WORD_LENGTH).fill('absent');
+            const targetChars = target.split('');
+            const guessChars = guess.split('');
+
+            for (let i = 0; i < WORD_LENGTH; i++) {
+                if (guessChars[i] === targetChars[i]) {
+                    result[i] = 'correct';
+                    targetChars[i] = null;
+                    guessChars[i] = null;
+                }
+            }
+
+            for (let i = 0; i < WORD_LENGTH; i++) {
+                if (guessChars[i] !== null) {
+                    const matchIdx = targetChars.indexOf(guessChars[i]);
+                    if (matchIdx !== -1) {
+                        result[i] = 'present';
+                        targetChars[matchIdx] = null;
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        /**
+         * Flips tiles sequentially, updates keyboard states, and checks win/loss conditions.
+         */
+        function revealRow(p, rowIdx, guess, evaluation) {
+            const flipDuration = 550;
+            const staggerDelay = 240;
+
+            for (let i = 0; i < WORD_LENGTH; i++) {
+                const status = evaluation[i];
+
+                setTimeout(() => {
+                    const tile = document.getElementById(`tile-${rowIdx}-${i}`);
+                    if (!tile) return;
+
+                    tile.classList.add('animate-flip');
+
+                    setTimeout(() => {
+                        tile.classList.remove(
+                            'border-gray-500', 'dark:border-[#565758]',
+                            'border-gray-300', 'dark:border-[#3a3a3c]',
+                            'bg-white', 'dark:bg-[#121213]',
+                            'text-gray-900', 'dark:text-white'
+                        );
+                        tile.classList.add('border-transparent', 'text-white');
+
+                        if (status === 'correct') {
+                            tile.classList.add('bg-[#538d4e]');
+                        } else if (status === 'present') {
+                            tile.classList.add('bg-[#b59f3b]');
+                        } else {
+                            tile.classList.add('bg-[#787c7e]', 'dark:bg-[#3a3a3c]');
+                        }
+                    }, flipDuration / 2);
+                }, i * staggerDelay);
+            }
+
+            setTimeout(() => {
+                const priority = { absent: 1, present: 2, correct: 3 };
+                for (let i = 0; i < WORD_LENGTH; i++) {
+                    const letter = guess[i];
+                    const nextState = evaluation[i];
+                    const prevState = p.keyStates[letter];
+                    if (!prevState || priority[nextState] > priority[prevState]) {
+                        p.keyStates[letter] = nextState;
+                    }
+                }
+
+                renderKeyboard();
+                isAnimating = false;
+
+                if (guess === p.target) {
+                    p.status = 'won';
+                    bounceRow(rowIdx);
+                    updateHeader();
+                    renderTabs();
+
+                    const allWon = puzzles.every(item => item.status === 'won');
+                    if (allWon) {
+                        showToast('You solved all 5 puzzles!', 2400);
+                        setTimeout(showModal, 900);
+                    } else {
+                        showToast(`Puzzle #${activeIndex + 1} solved!`, 1800);
+                    }
+                } else if (rowIdx === MAX_GUESSES - 1) {
+                    p.status = 'lost';
+                    updateHeader();
+                    renderTabs();
+                    showToast(`Out of tries — tap Retry Puzzle`, 2400);
+                } else {
+                    p.currentRow++;
+                    p.currentCol = 0;
+                }
+            }, (WORD_LENGTH - 1) * staggerDelay + flipDuration);
+        }
+
+        function shakeRow(rowIdx) {
+            const rowEl = document.getElementById(`row-${rowIdx}`);
+            if (!rowEl) return;
+            rowEl.classList.remove('animate-shake');
+            void rowEl.offsetWidth;
+            rowEl.classList.add('animate-shake');
+        }
+
+        function bounceRow(rowIdx) {
+            for (let i = 0; i < WORD_LENGTH; i++) {
+                setTimeout(() => {
+                    const tile = document.getElementById(`tile-${rowIdx}-${i}`);
+                    if (tile) tile.classList.add('animate-bounce-tile');
+                }, i * 90);
+            }
+        }
+
+        /**
+         * Displays a temporary toast message.
+         */
+        function showToast(message, duration = 1600) {
+            const toast = document.createElement('div');
+            toast.className = 'px-4 py-2 rounded-lg bg-gray-900 dark:bg-white text-white dark:text-gray-900 text-sm font-bold shadow-lg transition-opacity duration-200';
+            toast.textContent = message;
+            toastContainerEl.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0');
+                setTimeout(() => toast.remove(), 220);
+            }, duration);
+        }
+
+        /**
+         * Opens the completion modal with uniform word tiles (no acrostic/final answer).
+         */
+        function showModal() {
+            modalWordsListEl.innerHTML = '';
+
+            puzzles.forEach((p, idx) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-center gap-1.5';
+
+                const label = document.createElement('span');
+                label.className = 'w-8 text-xs font-bold text-gray-500 dark:text-gray-400 text-right mr-1';
+                label.textContent = `#${idx + 1}`;
+                row.appendChild(label);
+
+                p.target.split('').forEach(letter => {
+                    const box = document.createElement('div');
+                    box.className = 'w-9 h-9 rounded-md bg-[#538d4e] text-white font-extrabold text-base flex items-center justify-center select-none';
+                    box.textContent = letter;
+                    row.appendChild(box);
+                });
+
+                modalWordsListEl.appendChild(row);
+            });
+
+            completionModalEl.classList.remove('hidden');
+        }
+
+        function hideModal() {
+            completionModalEl.classList.add('hidden');
+        }
+
+        // Event Listeners
+        retryPuzzleBtn.addEventListener('click', () => {
+            retryPuzzleBtn.blur();
+            retryActivePuzzle();
+        });
+
+        resetAllBtn.addEventListener('click', () => {
+            resetAllBtn.blur();
+            resetAll();
+        });
+
+        openModalBtn.addEventListener('click', () => {
+            openModalBtn.blur();
+            showModal();
+        });
+
+        closeModalBtn.addEventListener('click', hideModal);
+        modalResetBtn.addEventListener('click', resetAll);
+
+        completionModalEl.addEventListener('click', (e) => {
+            if (e.target === completionModalEl) hideModal();
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            if (!completionModalEl.classList.contains('hidden')) return;
+
+            const key = e.key.toUpperCase();
+            if (key === 'ENTER' || key === 'BACKSPACE' || /^[A-Z]$/.test(key)) {
+                e.preventDefault();
+                handleInput(key);
+            }
+        });
+
+        themeToggleBtn.addEventListener('click', () => {
+            themeToggleBtn.blur();
+            const html = document.documentElement;
+            const isDark = html.classList.toggle('dark');
+            try {
+                localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
+            } catch (_) {
+                // Ignore storage errors
+            }
+        });
+
+        function initTheme() {
+            try {
+                const saved = localStorage.getItem(THEME_STORAGE_KEY);
+                if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                    document.documentElement.classList.add('dark');
+                }
+            } catch (_) {
+                // Ignore storage errors
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initTheme();
+            puzzles = TARGET_WORDS.map(createPuzzle);
+            renderAll();
+        });
+    </script>
+</body>
+</html>
